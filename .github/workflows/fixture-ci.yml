@@ -1,0 +1,19 @@
+name: Sandbox verification
+on:
+  pull_request:
+    branches: [host-test-base]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    name: Independent fixture CI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify fixture bytes without running any pull request code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/result.txt?ref=$REVISION" --jq .content | base64 --decode > "$RUNNER_TEMP/result"
+          printf 'expected=46' | cmp - "$RUNNER_TEMP/result"
