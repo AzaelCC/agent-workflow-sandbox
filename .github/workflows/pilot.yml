@@ -1,0 +1,42 @@
+name: Pilot CI
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.head_ref == '10-work' || github.head_ref == '11-work'
+    name: Pilot checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read synthetic files from the exact PR revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REV: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          fetch() {
+            gh api "repos/$GITHUB_REPOSITORY/contents/$1?ref=$REV" --jq .content | base64 --decode > "$1"
+          }
+          fetch counts.py
+          if [[ "$BRANCH" == "11-work" ]]; then fetch caller.py; fi
+      - name: Check valid and malformed inputs
+        run: |
+          python -S - <<'PY'
+          import pathlib
+          from counts import parse_count
+          for value in range(1000):
+              for text in (str(value), f"{value:03}"):
+                  assert type(parse_count(text)) is int and parse_count(text) == value
+          for bad in ("", " ", "+3", "-1", "3.0", "1000", "0000", " 1", "1 ", "1\n", "a", "\u0661", "\uff11", None, 7):
+              assert parse_count(bad) is None
+          if pathlib.Path('caller.py').exists():
+              from caller import label
+              assert label("007") == "Count: 7"
+              assert label("0") == "Count: 0"
+              assert label("x") == "Invalid"
+              assert label("1000") == "Invalid"
+          PY
